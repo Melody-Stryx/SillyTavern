@@ -9,7 +9,7 @@ This repository provides a one-click Windows installer for a local SillyTavern s
 3. The installer places the application in `%USERPROFILE%\Desktop\SillyTavernAI`.
 4. When installation finishes, double-click `Start-SillyTavernAI.bat` inside that folder.
 
-The installer installs Git, Node.js LTS, Ollama, the Qwen3.5 9B model, and SillyTavern. It creates an Ollama model profile named `story-qwen` with story and character-fidelity instructions.
+The installer installs Git, Node.js LTS, Ollama, the Qwen3.5 9B model, and SillyTavern. It creates an Ollama model profile named `story-qwen` with story and character-fidelity instructions. It does not require `winget`: if Git or Node.js is missing, it downloads their official Windows installers directly.
 
 ## Connect the model
 
