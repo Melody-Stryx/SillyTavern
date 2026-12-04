@@ -42,8 +42,11 @@ try {
     $git = Find-App "git.exe" @("$env:ProgramFiles\Git\cmd\git.exe","$env:LOCALAPPDATA\Programs\Git\cmd\git.exe")
     if (-not $git) {
         Write-Host "Git not found. Downloading the official Git for Windows installer..."
-        $gitInstaller = Join-Path $env:TEMP "Git-64-bit-Setup.exe"
-        Invoke-WebRequest "https://github.com/git-for-windows/git/releases/latest/download/Git-64-bit.exe" -OutFile $gitInstaller
+        $gitRelease = Invoke-RestMethod "https://api.github.com/repos/git-for-windows/git/releases/latest"
+        $gitAsset = $gitRelease.assets | Where-Object { $_.name -match "^Git-.*-64-bit\.exe$" } | Select-Object -First 1
+        if (-not $gitAsset) { throw "Could not identify the latest Git for Windows installer." }
+        $gitInstaller = Join-Path $env:TEMP $gitAsset.name
+        Invoke-WebRequest $gitAsset.browser_download_url -OutFile $gitInstaller
         if ((Get-Item $gitInstaller).Length -lt 10MB) { throw "Git installer download is incomplete." }
         $gitSig = Get-AuthenticodeSignature $gitInstaller
         if ($gitSig.Status -ne "Valid") { throw "Git installer signature validation failed." }
