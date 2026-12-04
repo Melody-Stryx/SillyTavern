@@ -37,18 +37,44 @@ try {
     else { Write-Warning "No NVIDIA GPU detected. CPU inference will be slower." }
 
     Step "Installing Git and Node.js LTS"
-    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
-        throw "winget is missing. Install or update App Installer from Microsoft Store, then rerun."
-    }
-    & winget install --id Git.Git -e --silent --accept-package-agreements --accept-source-agreements
-    if ($LASTEXITCODE -ne 0) { throw "Git installation failed: $LASTEXITCODE" }
-    & winget install --id OpenJS.NodeJS.LTS -e --silent --accept-package-agreements --accept-source-agreements
-    if ($LASTEXITCODE -ne 0) { throw "Node.js installation failed: $LASTEXITCODE" }
+    # winget is optional. Fall back to the vendors' official standalone installers.
     Refresh-Path
-
     $git = Find-App "git.exe" @("$env:ProgramFiles\Git\cmd\git.exe","$env:LOCALAPPDATA\Programs\Git\cmd\git.exe")
+    if (-not $git) {
+        Write-Host "Git not found. Downloading the official Git for Windows installer..."
+        $gitInstaller = Join-Path $env:TEMP "Git-64-bit-Setup.exe"
+        Invoke-WebRequest "https://github.com/git-for-windows/git/releases/latest/download/Git-64-bit.exe" -OutFile $gitInstaller
+        if ((Get-Item $gitInstaller).Length -lt 10MB) { throw "Git installer download is incomplete." }
+        $gitSig = Get-AuthenticodeSignature $gitInstaller
+        if ($gitSig.Status -ne "Valid") { throw "Git installer signature validation failed." }
+        $p = Start-Process -FilePath $gitInstaller -ArgumentList "/VERYSILENT /NORESTART /SP- /CLOSEAPPLICATIONS" -Wait -PassThru
+        Remove-Item $gitInstaller -Force -ErrorAction SilentlyContinue
+        if ($p.ExitCode -notin @(0,3010)) { throw "Git installation failed: exit code $($p.ExitCode)" }
+        Refresh-Path
+        $git = Find-App "git.exe" @("$env:ProgramFiles\Git\cmd\git.exe","$env:LOCALAPPDATA\Programs\Git\cmd\git.exe")
+    }
+    if (-not $git) { throw "Git installation completed but git.exe could not be located. Restart Windows and rerun." }
+
     $node = Find-App "node.exe" @("$env:ProgramFiles\nodejs\node.exe")
-    if (-not $git -or -not $node) { throw "Git or Node.js is installed but unavailable in this session. Restart Windows and rerun." }
+    if (-not $node) {
+        Write-Host "Node.js not found. Finding the current official LTS installer..."
+        $releaseIndex = Invoke-RestMethod "https://nodejs.org/dist/index.json"
+        $release = $releaseIndex | Where-Object { $_.lts -and $_.files -contains "win-x64-msi" } | Select-Object -First 1
+        if (-not $release) { throw "Could not identify the current Node.js LTS Windows installer." }
+        $nodeVersion = $release.version
+        $nodeInstaller = Join-Path $env:TEMP "node-$nodeVersion-x64.msi"
+        $nodeUrl = "https://nodejs.org/dist/$nodeVersion/node-$nodeVersion-x64.msi"
+        Invoke-WebRequest $nodeUrl -OutFile $nodeInstaller
+        if ((Get-Item $nodeInstaller).Length -lt 10MB) { throw "Node.js installer download is incomplete." }
+        $nodeSig = Get-AuthenticodeSignature $nodeInstaller
+        if ($nodeSig.Status -ne "Valid") { throw "Node.js installer signature validation failed." }
+        $p = Start-Process -FilePath "msiexec.exe" -ArgumentList "/i `"$nodeInstaller`" /qn /norestart" -Wait -PassThru
+        Remove-Item $nodeInstaller -Force -ErrorAction SilentlyContinue
+        if ($p.ExitCode -notin @(0,3010)) { throw "Node.js installation failed: exit code $($p.ExitCode)" }
+        Refresh-Path
+        $node = Find-App "node.exe" @("$env:ProgramFiles\nodejs\node.exe")
+    }
+    if (-not $git -or -not $node) { throw "Git or Node.js is still unavailable. Restart Windows and rerun." }
 
     Step "Installing Ollama"
     $ollama = Find-App "ollama.exe" @("$env:LOCALAPPDATA\Programs\Ollama\ollama.exe","$env:ProgramFiles\Ollama\ollama.exe")
